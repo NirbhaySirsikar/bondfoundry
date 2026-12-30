@@ -114,10 +114,12 @@ make demo                                        # docker compose up --build
 A one-shot `migrate` service applies the migrations and loads an illustrative demo book
 (six bonds, USD/EUR/GBP zero curves, five trades in `demo:treasury`). Open
 <http://localhost:5173>. The images are built locally; the published GHCR images are not
-public yet ([#5](https://github.com/esploro-group/bondfoundry/issues/5)). Compose publishes
-Postgres and the governed MCP server on all interfaces
-([#8](https://github.com/esploro-group/bondfoundry/issues/8)), so run it on a machine you
-trust, and stop anything else using ports 5432, 8000, 8001, 5173 or 9000 first.
+public yet ([#5](https://github.com/esploro-group/bondfoundry/issues/5)). Compose binds
+every published port to `127.0.0.1` on the host
+([#25](https://github.com/esploro-group/bondfoundry/pull/25)), so nothing in the stack is
+reachable from another machine. Any local process can still reach those ports, so run it on
+a machine you trust, and stop anything else using ports 5432, 6000, 8000, 8001, 5173, 9000
+or 9876 first.
 
 ![The web workspace's Advanced view: the audit feed shows two POLICY_VIOLATION rows with their rule text next to allowed tool calls, beside the list of governed MCP tools and their tiers](documentation/assets/screenshots/web-audit-and-tools.png)
 
@@ -163,8 +165,11 @@ firewall (AIR-PREV-19), PII redaction, the credential scrubber, the MCP supply-c
 allowlist, rate limits, model pinning, citations, multi-agent isolation, the agent-side
 least-privilege filter and the agent-state hash chain. Wiring them in is tracked in
 [#2](https://github.com/esploro-group/bondfoundry/issues/2). Over HTTP the governed
-server does not authenticate the caller
-([#1](https://github.com/esploro-group/bondfoundry/issues/1)).
+server takes a shared bearer token (`BONDFOUNDRY_MCP_AUTH_TOKEN`): with it set, every path
+except `/healthz` needs `Authorization: Bearer <token>` before the identity headers are
+read, and it will not listen on a non-loopback address without a token unless
+`BONDFOUNDRY_ENV=dev` ([#204](https://github.com/esploro-group/bondfoundry/pull/204)).
+The token authenticates the calling service, not the person.
 
 The full mapping, generated from code, is in
 [`documentation/for-finos/aigf-mapping.md`](documentation/for-finos/aigf-mapping.md). Each
@@ -191,9 +196,13 @@ uv run bondfoundry-mcp --mode governed --port 8001                        # need
 
 The governed server's 20 tools, by tier, are in
 [`documentation/reference/mcp-tools.md`](documentation/reference/mcp-tools.md). Its HTTP
-transport takes the caller's identity from `X-Actor-Id` and `X-Tenant-Id` headers and does
-not authenticate them, so keep it on a private network behind the agent service or an
-authenticating proxy (see [SECURITY.md](SECURITY.md)). The registry entry
+transport takes the caller's identity from `X-Actor-Id` and `X-Tenant-Id` headers, after
+the `BONDFOUNDRY_MCP_AUTH_TOKEN` bearer check when that variable is set; without a token it
+trusts those headers from the network, and it will not listen on a non-loopback address
+without a token unless `BONDFOUNDRY_ENV=dev`
+([#204](https://github.com/esploro-group/bondfoundry/pull/204)). The token authenticates
+the calling service, not the person, so keep it on a private network behind the agent
+service or an authenticating proxy (see [SECURITY.md](SECURITY.md)). The registry entry
 `io.github.esploro-group/bondfoundry` is in [`mcp/server.json`](mcp/server.json).
 
 ## Integrations
